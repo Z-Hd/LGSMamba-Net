@@ -3,17 +3,6 @@ import torch.nn as nn
 import torch.nn.functional as F
 from math import sqrt
 
-"""
-论文地址：https://www.sciencedirect.com/science/article/pii/S0031320323005174
-论文题目：Haar wavelet downsampling: A simple but effective downsampling module for semantic segmentation
-中文题目：Haar小波下采样：一个简单但有效的语义分割下采样模块
-
-本文件：完全仿照 2D HWD 的写法，改成 3D 版本（真 3D-DWT）
-- 3D Haar 小波分解 -> 得到 8 个子带 (LLL, LLH, LHL, LHH, HLL, HLH, HHL, HHH)
-- 按通道拼接为 8*C
-- 1×1×1 卷积 + BN3d + ReLU
-"""
-
 def _haar_filters_1d(dtype=torch.float32, device=None):
     s = sqrt(2.0)
     lo = torch.tensor([1.0 / s, 1.0 / s], dtype=dtype, device=device)   # 低通
@@ -41,14 +30,13 @@ def create_haar_filter_3d(in_ch: int, dtype=torch.float32, device=None):
     return dec
 
 class HWD3D(nn.Module):
-    # 初始化函数（与 2D HWD 对齐：DWT + ConvBNReLU）
+    # 初始化函数
     def __init__(self, in_ch: int, out_ch: int):
         super().__init__()
-        # 3D Haar 分解滤波器（替代 2D 的 DWTForward）
+        # 3D Haar 分解滤波器
         w_dec = create_haar_filter_3d(in_ch)
         self.register_buffer("w_dec", w_dec, persistent=False)  # (8*C,1,2,2,2)
 
-        # 1×1×1 Conv + IN3d + ReLU，与 2D 版本一致
         self.conv_bn_relu = nn.Sequential(
             nn.Conv3d(in_ch * 8, out_ch, kernel_size=1, stride=1, padding=0),
             nn.InstanceNorm3d(out_ch, affine=True),
@@ -62,7 +50,6 @@ class HWD3D(nn.Module):
         输出:  y ∈ R^{B,out_ch, D/2, H/2, W/2}
         """
         B, C, D, H, W = x.shape
-        # 模拟 2D DWTForward(mode='zero') 的边界策略：右侧零填充到偶数尺寸
         pad_d = D % 2
         pad_h = H % 2
         pad_w = W % 2
