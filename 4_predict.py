@@ -32,12 +32,12 @@ def _load_ckpt_to_model(model: torch.nn.Module, ckpt_path: str):
 
 
 class VersePredictor(Trainer):
-    def __init__(self, env_type, max_epochs, batch_size, device="cpu", val_every=1, num_gpus=1, logdir="", master_ip='localhost', master_port=17751, training_script="predict.py"):
+    def __init__(self, env_type, max_epochs, batch_size, device="cpu", val_every=1, num_gpus=1, logdir="", master_ip='localhost', master_port=17751, training_script="predict.py", archived_vertebra=False):
         super().__init__(env_type, max_epochs, batch_size, device, val_every, num_gpus, logdir, master_ip, master_port, training_script)
-        self.patch_size = patch_size
+        self.patch_size = [128, 128, 128] if archived_vertebra else patch_size
         self.augmentation = False
 
-        self.model = verse.build_model()
+        self.model = verse.build_model(archived_vertebra=archived_vertebra)
         self.model.eval()
 
         window_infer = SlidingWindowInferer(
@@ -120,6 +120,8 @@ if __name__ == "__main__":
     parser.add_argument("--data_dir", type=str, default=verse.DATA_DIR, help="preprocessed dataset dir (fullres)")
     parser.add_argument("--split", default=verse.SPLIT_FILE)
     parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--archived-vertebra", action="store_true",
+                        help="Use the 26-class release settings (K=4, 128 cubed ROI)")
     args = parser.parse_args()
     cases = verse.read_split(args.data_dir, args.split)
 
@@ -131,6 +133,7 @@ if __name__ == "__main__":
                             val_every=val_every,
                             num_gpus=num_gpus,
                             master_port=17751,
-                            training_script=__file__)
+                            training_script=__file__,
+                            archived_vertebra=args.archived_vertebra)
     _load_ckpt_to_model(runner.model, args.checkpoint)
     runner.validation_single_gpu(MedicalDataset(cases["test"]))

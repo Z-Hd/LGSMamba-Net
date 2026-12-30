@@ -48,10 +48,12 @@ def check_predictions(names, split_file):
         raise ValueError("Predictions must match the test cases exactly, once each")
 
 
-def build_model():
+def build_model(*, archived_vertebra=False):
     from model.lgsmambanet import LGSMambaNet
 
+    options = dict(cc_K=4, cc_win_sizes=[8, 8, 4, 4]) if archived_vertebra else {}
     return LGSMambaNet(
         in_chans=1, out_chans=NUM_CLASSES,
         depths=[2, 2, 2, 2], feat_size=[48, 96, 192, 384],
+        **options,
     )
