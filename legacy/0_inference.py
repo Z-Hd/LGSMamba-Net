@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
-import torchvision.datasets import CIFAR10
+from torchvision.datasets import CIFAR10
 from transformers import BertModel, BertTokenizer
 import timm
 import numpy as np

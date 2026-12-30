@@ -1,5 +1,7 @@
+import argparse
 import numpy as np
-from light_training.dataloading.dataset import get_train_val_test_loader_from_train
+from light_training.dataloading.dataset import MedicalDataset
+import verse
 import torch
 import torch.nn as nn
 from monai.inferers import SlidingWindowInferer
@@ -10,7 +12,6 @@ from light_training.utils.files_helper import save_new_model_and_delete_last
 set_determinism(123)
 import os
 
-data_dir = "./data/fullres/train"
 logdir = "./logs/verse"
 model_save_path = os.path.join(logdir, "model")
 
@@ -25,7 +26,7 @@ val_every = 2
 num_gpus = 1
 device = "cuda:0"
 # 恢复默认 ROI 尺寸（若显存不足可改回 [96,96,96]）
-roi_size = [128, 128, 128]
+roi_size = verse.TRAIN_PATCH
 
 class VerseTrainer(Trainer):
     def __init__(self, env_type, max_epochs, batch_size, device="cpu", val_every=1, num_gpus=1, logdir="./logs/", master_ip='localhost', master_port=17750, training_script="train.py"):
@@ -33,17 +34,8 @@ class VerseTrainer(Trainer):
         super().__init__(env_type, max_epochs, batch_size, device, val_every, num_gpus, logdir, master_ip, master_port, training_script)
         self.window_infer = SlidingWindowInferer(roi_size=roi_size, sw_batch_size=1, overlap=0.5)
         self.augmentation = augmentation
-        from model.lgsmambanet import LGSMambaNet
-
-        # VerSe: 单通道 CT，背景0 + 椎体1..25 => 26 类
-        self.num_classes = 26
-        self.model = LGSMambaNet(
-            in_chans=1,
-            out_chans=self.num_classes,
-            depths=[2, 2, 2, 2],
-            feat_size=[48, 96, 192, 384],
-            
-        )
+        self.num_classes = verse.NUM_CLASSES
+        self.model = verse.build_model()
 
         self.patch_size = roi_size
         self.best_mean_dice = 0.0
@@ -125,6 +117,11 @@ class VerseTrainer(Trainer):
         print(f"mean_dice is {mean_dice}")
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data_dir", default=verse.DATA_DIR)
+    parser.add_argument("--split", default=verse.SPLIT_FILE)
+    args = parser.parse_args()
+    cases = verse.read_split(args.data_dir, args.split)
     trainer = VerseTrainer(
         env_type=env,
         max_epochs=max_epoch,
@@ -136,5 +133,6 @@ if __name__ == "__main__":
         master_port=17759,
         training_script=__file__,
     )
-    train_ds, val_ds, test_ds = get_train_val_test_loader_from_train(data_dir)
+    train_ds = MedicalDataset(cases["train"])
+    val_ds = MedicalDataset(cases["val"])
     trainer.train(train_dataset=train_ds, val_dataset=val_ds)

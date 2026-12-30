@@ -1,10 +1,3 @@
-# compute_metrics_from_preds.py
-# 用法示例：
-#   python compute_metrics_from_preds.py \
-#       --pred_dir /root/autodl-tmp/SegMamba/prediction_results/verse \
-#       --gt_dir   /root/autodl-tmp/SegMamba/data/raw_data/Verse2019/labelsTr \
-#       --out_dir  /root/autodl-tmp/SegMamba/prediction_results/result_metrics
-
 import os
 import argparse
 import numpy as np
@@ -14,7 +7,7 @@ from medpy import metric
 import torch
 from tqdm import tqdm
 
-NUM_CLASSES = 26  # VERSE: 0 背景，1..25 前景
+from verse import NUM_CLASSES, check_predictions  # VERSE: 0 背景，1..25 前景
 
 def stem_from_path(p: str) -> str:
     b = os.path.basename(p)
@@ -51,9 +44,10 @@ def cal_metric(gt_bin: np.ndarray, pred_bin: np.ndarray, voxel_spacing):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--pred_dir", type=str, default="/root/autodl-tmp/SegMamba/prediction_results/verse")
-    parser.add_argument("--gt_dir",   type=str, default="/root/autodl-tmp/SegMamba/data/raw_data/Verse2019/labelsTs")
-    parser.add_argument("--out_dir",  type=str, default="/root/autodl-tmp/SegMamba/prediction_results/result_metrics")
+    parser.add_argument("--pred_dir", type=str, default="./prediction_results/verse")
+    parser.add_argument("--gt_dir",   type=str, default="./data/raw_data/Verse2019/labelsTr")
+    parser.add_argument("--out_dir",  type=str, default="./prediction_results/result_metrics")
+    parser.add_argument("--split", help="Require exact test-set coverage")
     args = parser.parse_args()
 
     pred_dir = args.pred_dir
@@ -64,6 +58,8 @@ def main():
     # 收集预测文件
     preds = [os.path.join(pred_dir, f) for f in os.listdir(pred_dir) if f.endswith((".nii", ".nii.gz"))]
     preds.sort()
+    if args.split:
+        check_predictions([stem_from_path(p) for p in preds], args.split)
     if not preds:
         print(f"ERROR: no predictions found in {pred_dir}")
         return
@@ -81,6 +77,8 @@ def main():
                 gt_path = alt
         if not os.path.exists(gt_path):
             print(f"WARNING: GT not found, skip: {gt_path}")
+            if args.split:
+                raise RuntimeError(f'Cannot evaluate {name}')
             skipped += 1
             continue
 
@@ -89,6 +87,8 @@ def main():
             pred_itk = sitk.ReadImage(p)
         except Exception as e:
             print(f"WARNING: read error for {name}, skip. {e}")
+            if args.split:
+                raise RuntimeError(f'Cannot evaluate {name}')
             skipped += 1
             continue
 

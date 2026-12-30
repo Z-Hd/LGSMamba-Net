@@ -16,9 +16,9 @@ from functools import partial
 
 from monai.networks.blocks.dynunet_block import UnetOutBlock
 from monai.networks.blocks.unetr_block import UnetrBasicBlock, UnetrUpBlock
-from mamba_ssm import Mamba
+from mamba_ssm.modules.mamba_simple import Mamba, LocalCluster3DWithPadding
 import torch.nn.functional as F 
-from model.HWD3d_enhance import HWD3D_enhance as HWD3D
+from model.HWD3d_enhance import HWD3D
 
 class LayerNorm(nn.Module):
     r""" LayerNorm that supports two data formats: channels_last (default) or channels_first.
@@ -64,6 +64,11 @@ class MambaLayer(nn.Module):
         if use_cc:
             self.mamba.cc_K = cc_K
             self.mamba.cc_win_size = cc_win_size
+            # Register trainable clustering weights before SGD and checkpoint loading.
+            if cc_K > 0:
+                self.mamba.local_cluster = LocalCluster3DWithPadding(
+                    dim=dim, w_size=cc_win_size, clusters=cc_K
+                )
         
     def forward(self, x):
         B, C = x.shape[:2]

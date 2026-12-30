@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+/logs/
+/prediction_results/
+/data_analysis_result.txt
+/data/*
+/泛化性实验/
+*.nii
+*.nii.gz
+*.npz
+*.npy
+*.pkl
+*.pt
+*.pth
+*.ckpt
